@@ -81,6 +81,7 @@ assert_eq "it names its source and the changed panes" "gh $(printf '%s\n' "$pa" 
 	"$(cut -d ' ' -f 1 "$WORK/notified") $(cut -d ' ' -f 2- "$WORK/notified" | tr ' ' '\n' | sort | xargs)"
 assert_eq "list reports the pull request" '{"number":8,"url":"https://github.com/o/r/pull/8","state":"merged","draft":false,"review":"approved","checks":"success","mergeable":null}' \
 	"$("$PS" list | jq -c --arg p "$pb" '.panes[] | select(.pane == $p) | .pr')"
+assert_eq "list reports mergeable" conflicting "$("$PS" list | jq -r --arg p "$pa" '.panes[] | select(.pane == $p) | .pr.mergeable')"
 
 # --- refresh and changes ------------------------------------------------------
 
@@ -99,6 +100,14 @@ cp "$WORK/prs/ra.json" "$WORK/prs/ra-other.json"
 eventually_eq "a computed value replaces the last" conflicting opt "$pw" pr_mergeable
 assert_eq "while GitHub recomputes, the last value stays" conflicting "$(opt "$pa" pr_mergeable)"
 eventually_eq "only the computed change notifies" "gh $pw" notified
+
+# A push: the checks change while GitHub recomputes.
+response "b0=$(pr 7 OPEN false '"CHANGES_REQUESTED"' '{"state":"SUCCESS"}' '"UNKNOWN"')" \
+	"b1=$(pr 70 OPEN true null null '"CONFLICTING"' me)" >"$WORK/prs/ra.json"
+cp "$WORK/prs/ra.json" "$WORK/prs/ra-other.json"
+"$PS" pr refresh
+eventually_eq "the other fields change" success opt "$pa" pr_checks
+assert_eq "and the last value stays" conflicting "$(opt "$pa" pr_mergeable)"
 
 : >"$WORK/notified"
 response "b0=$(pr 71 OPEN false null null '"UNKNOWN"')" >"$WORK/prs/ra.json"
