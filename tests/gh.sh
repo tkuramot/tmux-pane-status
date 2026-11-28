@@ -22,11 +22,11 @@ git -C "$WORK/rc" checkout -q --detach
 git -C "$WORK/ra" remote add origin https://ghe.test/o/ra.git
 git -C "$WORK/rb" remote add origin git@github-work:o/rb.git
 
-pr() { # number state draft review checks [head-owner]: a pull request, from a fork if head-owner is given
-	printf '{"number":%s,"url":"https://github.com/o/r/pull/%s","state":"%s","isDraft":%s,"reviewDecision":%s,
+pr() { # number state draft review checks mergeable [head-owner]: a pull request, from a fork if head-owner is given
+	printf '{"number":%s,"url":"https://github.com/o/r/pull/%s","state":"%s","isDraft":%s,"reviewDecision":%s,"mergeable":%s,
 		"isCrossRepository":%s,"headRepositoryOwner":{"login":"%s"},
 		"commits":{"nodes":[{"commit":{"statusCheckRollup":%s}}]}}' \
-		"$1" "$1" "$2" "$3" "$4" "$([ -n "${6:-}" ] && echo true || echo false)" "${6:-o}" "$5"
+		"$1" "$1" "$2" "$3" "$4" "$6" "$([ -n "${7:-}" ] && echo true || echo false)" "${7:-o}" "$5"
 }
 response() { # alias=pull-requests...: a GraphQL response; the viewer is "me"
 	local a sep=""
@@ -35,10 +35,10 @@ response() { # alias=pull-requests...: a GraphQL response; the viewer is "me"
 	printf '}}}'
 }
 mkdir -p "$WORK/prs"
-response "b0=$(pr 99 CLOSED false null null stranger),$(pr 7 OPEN false '"CHANGES_REQUESTED"' '{"state":"ERROR"}')" \
-	"b1=$(pr 70 OPEN true null null me)" >"$WORK/prs/ra.json"
+response "b0=$(pr 99 CLOSED false null null null stranger),$(pr 7 OPEN false '"CHANGES_REQUESTED"' '{"state":"ERROR"}' '"CONFLICTING"')" \
+	"b1=$(pr 70 OPEN true null null '"MERGEABLE"' me)" >"$WORK/prs/ra.json"
 cp "$WORK/prs/ra.json" "$WORK/prs/ra-other.json"
-response "b0=$(pr 8 MERGED false '"APPROVED"' '{"state":"SUCCESS"}')" >"$WORK/prs/rb.json"
+response "b0=$(pr 8 MERGED false '"APPROVED"' '{"state":"SUCCESS"}' '"UNKNOWN"')" >"$WORK/prs/rb.json"
 
 record() { t display-message -p -t "$1" '#{@pane-status_pr_number} #{@pane-status_pr_state} #{@pane-status_pr_draft} #{@pane-status_pr_review} #{@pane-status_pr_checks}'; }
 calls() { if [ -r "$WORK/gh.log" ]; then cat "$WORK/gh.log"; fi; }
@@ -73,9 +73,13 @@ assert_eq "merged pull requests keep their checks" "8 merged 0 approved success"
 assert_eq "the url is recorded" "https://github.com/o/r/pull/8" "$(opt "$pb" pr_url)"
 assert_eq "detached HEAD has no pull request" "    " "$(record "$pc")"
 assert_eq "a directory outside a repository has none" "    " "$(record "$pd")"
+assert_eq "a conflict is recorded" conflicting "$(opt "$pa" pr_mergeable)"
+assert_eq "a mergeable pull request is recorded" mergeable "$(opt "$pw" pr_mergeable)"
+assert_eq "an unknown mergeable is not recorded" "" "$(opt "$pb" pr_mergeable)"
+assert_eq "no pull request, no mergeable" "" "$(opt "$pc" pr_mergeable)"
 assert_eq "it names its source and the changed panes" "gh $(printf '%s\n' "$pa" "$pe" "$pw" "$pb" | sort | xargs)" \
 	"$(cut -d ' ' -f 1 "$WORK/notified") $(cut -d ' ' -f 2- "$WORK/notified" | tr ' ' '\n' | sort | xargs)"
-assert_eq "list reports the pull request" '{"number":8,"url":"https://github.com/o/r/pull/8","state":"merged","draft":false,"review":"approved","checks":"success"}' \
+assert_eq "list reports the pull request" '{"number":8,"url":"https://github.com/o/r/pull/8","state":"merged","draft":false,"review":"approved","checks":"success","mergeable":null}' \
 	"$("$PS" list | jq -c --arg p "$pb" '.panes[] | select(.pane == $p) | .pr')"
 
 # --- refresh and changes ------------------------------------------------------
@@ -85,13 +89,48 @@ rm -f "$WORK/gh.log"
 "$PS" pr refresh
 eventually_eq "a refresh looks up again" 2 line_count "$WORK/gh.log"
 sleep 0.3
-assert_eq "unchanged pull requests notify nothing" "" "$(notified)"
+assert_eq "unchanged pull requests notify nothing, unknown mergeable included" "" "$(notified)"
+
+# The base moved: GitHub recomputes one pull request and has the other.
+response "b0=$(pr 7 OPEN false '"CHANGES_REQUESTED"' '{"state":"ERROR"}' '"UNKNOWN"')" \
+	"b1=$(pr 70 OPEN true null null '"CONFLICTING"' me)" >"$WORK/prs/ra.json"
+cp "$WORK/prs/ra.json" "$WORK/prs/ra-other.json"
+"$PS" pr refresh
+eventually_eq "a computed value replaces the last" conflicting opt "$pw" pr_mergeable
+assert_eq "while GitHub recomputes, the last value stays" conflicting "$(opt "$pa" pr_mergeable)"
+eventually_eq "only the computed change notifies" "gh $pw" notified
+
+: >"$WORK/notified"
+response "b0=$(pr 71 OPEN false null null '"UNKNOWN"')" >"$WORK/prs/ra.json"
+"$PS" pr refresh
+eventually_eq "a new pull request on the branch" 71 opt "$pa" pr_number
+assert_eq "does not take the last one's value" "" "$(opt "$pa" pr_mergeable)"
+eventually_eq "it notifies its panes" "$(printf '%s\n' "$pa" "$pe" "$pw" | sort | xargs)" \
+	sh -c "cut -d ' ' -f 2- '$WORK/notified' | tr ' ' '\n' | sort | xargs"
+
+pa_after() { # state mergeable [repo]: looks up pa's pull request #71 with these; each call changes it
+	response "b0=$(pr 71 "$1" false null null "$2" | sed "s#/o/r/#/o/${3:-r}/#")" >"$WORK/prs/ra.json"
+	: >"$WORK/notified"
+	"$PS" pr refresh
+	eventually_eq "looked up: $*" 1 line_count "$WORK/notified"
+}
+pa_after OPEN '"CONFLICTING"'
+assert_eq "an open pull request" conflicting "$(opt "$pa" pr_mergeable)"
+pa_after MERGED '"UNKNOWN"'
+assert_eq "merging drops the kept value" "" "$(opt "$pa" pr_mergeable)"
+pa_after CLOSED '"CONFLICTING"'
+assert_eq "closed ones are not recorded, whatever GitHub says" "" "$(opt "$pa" pr_mergeable)"
+pa_after OPEN '"CONFLICTING"'
+pa_after OPEN '"UNKNOWN"' other
+assert_eq "the same number in another repository does not take its value" "" "$(opt "$pa" pr_mergeable)"
+pa_after OPEN '"CONFLICTING"'
 
 git -C "$WORK/rc" checkout -q feature
 rm "$WORK/prs/rb.json"
 "$PS" pr refresh
 eventually_eq "a failed lookup clears its panes" "    " record "$pb"
 assert_eq "a branch without a pull request has none" "    " "$(record "$pc")"
+assert_eq "a failed lookup clears mergeable too" "" "$(opt "$pb" pr_mergeable)"
 
 t set-option -g remain-on-exit on
 dead="$(t new-window -d -P -F '#{pane_id}' -t test -c "$WORK/ra" true)"
@@ -106,6 +145,7 @@ t kill-pane -t "$dead" \; set-option -gu remain-on-exit
 t set-option -g @pane-status-gh-interval 0
 "$PS" pr refresh
 eventually_eq "interval 0 clears pull requests" "    " record "$pa"
+assert_eq "interval 0 clears mergeable" "" "$(opt "$pa" pr_mergeable)"
 eventually_eq "interval 0 stops the poller" 0 pollers
 "$PS" pr refresh 2>/dev/null
 assert_eq "refresh fails without a poller" 1 "$?"

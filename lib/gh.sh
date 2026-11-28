@@ -4,26 +4,30 @@
 
 GH_INTERVAL_DEFAULT=60
 # A record without a pull request: one empty value per option in OPT_PRS.
-NO_PR=$'\t\t\t\t\t'
+NO_PR=$'\t\t\t\t\t\t'
 
 # One request per repository covers all of its checked-out branches: branch
 # i is queried as alias b<i>.
-PR_FRAGMENT='fragment pr on PullRequest { number url state isDraft reviewDecision
+PR_FRAGMENT='fragment pr on PullRequest { number url state isDraft reviewDecision mergeable
 	isCrossRepository headRepositoryOwner { login }
 	commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }'
 
-# Prints "<i>\t<number>\t<url>\t<state>\t<draft>\t<review>\t<checks>" for each
-# branch with a pull request, renaming GitHub's values to the plugin's.
-# Branch names are not unique across forks, so a pull request from a fork
-# counts only if the fork is yours. statusCheckRollup.state is GitHub's own
-# summary of the checks.
+# Prints "<i>\t<number>\t<url>\t<state>\t<draft>\t<review>\t<checks>\t<mergeable>"
+# for each branch with a pull request, renaming GitHub's values to the
+# plugin's. Branch names are not unique across forks, so a pull request from a
+# fork counts only if the fork is yours. statusCheckRollup.state is GitHub's
+# own summary of the checks. mergeable is UNKNOWN until GitHub has computed
+# it (asking starts that), and is only meaningful for open pull requests, so
+# it is "unknown" otherwise. "unknown" keeps the field for `read`;
+# keep_mergeable turns it into a kept value or none.
 # shellcheck disable=SC2016
 PR_JQ='.data.viewer.login as $me | .data.repository | to_entries[]
 | (.value.nodes | map(select((.isCrossRepository | not) or .headRepositoryOwner.login == $me)) | .[0] // empty) as $p
 | [(.key | ltrimstr("b")), $p.number, $p.url, ($p.state | ascii_downcase),
 	(if $p.isDraft then 1 else 0 end),
 	({"APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested", "REVIEW_REQUIRED": "required"}[$p.reviewDecision // ""] // "none"),
-	({"SUCCESS": "success", "FAILURE": "failure", "ERROR": "failure", "PENDING": "pending", "EXPECTED": "pending"}[$p.commits.nodes[0].commit.statusCheckRollup.state // ""] // "none")]
+	({"SUCCESS": "success", "FAILURE": "failure", "ERROR": "failure", "PENDING": "pending", "EXPECTED": "pending"}[$p.commits.nodes[0].commit.statusCheckRollup.state // ""] // "none"),
+	(if $p.state != "OPEN" then "unknown" else {"MERGEABLE": "mergeable", "CONFLICTING": "conflicting"}[$p.mergeable // ""] // "unknown" end)]
 | @tsv'
 
 gh_interval() {
@@ -147,6 +151,20 @@ lookup_repo() {
 	done < <(query_prs "${DIRS[$1]}" "${branches[@]}" 2>/dev/null)
 }
 
+# keep_mergeable I: an unknown mergeable is recorded as none. GitHub reports
+# UNKNOWN again whenever the base or the head moves, until it has recomputed;
+# for the same open pull request (the same url), pane I keeps the value it
+# had instead of flickering through none. The number, url and state come
+# first and are never empty, so `read` cannot merge them.
+keep_mergeable() {
+	local url state old_url last="${OLD[$1]##*$'\t'}"
+	case "${NEW[$1]}" in *$'\t'unknown) NEW[$1]="${NEW[$1]%unknown}" ;; *) return 0 ;; esac
+	IFS=$'\t' read -r _ url state _ <<<"${NEW[$1]}"
+	IFS=$'\t' read -r _ old_url _ <<<"${OLD[$1]}"
+	[ "$state" = open ] && [ "$url" = "$old_url" ] || return 0
+	case "$last" in mergeable | conflicting) NEW[$1]="${NEW[$1]}$last" ;; esac
+}
+
 # poll_once [--clear]: updates every pane's pull request and notifies once for
 # the panes that changed. A failed lookup clears its panes.
 poll_once() {
@@ -159,6 +177,7 @@ poll_once() {
 		lookup_repo "$i"
 	done
 	for ((i = 0; i < ${#PANES[@]}; i++)); do
+		keep_mergeable "$i"
 		[ "${NEW[i]}" != "${OLD[i]}" ] || continue
 		write_pr "${PANES[i]}" "${NEW[i]}" && changed="$changed ${PANES[i]}"
 	done

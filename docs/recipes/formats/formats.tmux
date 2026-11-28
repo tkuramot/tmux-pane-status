@@ -12,10 +12,12 @@
 %hidden PS_PANES="#{P:$PS_PANE }"
 %hidden PS_WINDOW="#{?#{m:*waiting*,$PS_PANES},waiting,#{?#{m:*error*,$PS_PANES},error,#{?#{m:*working*,$PS_PANES},working,#{?#{m:*done*,$PS_PANES},done,#{?#{m:*idle*,$PS_PANES},idle,}}}}}"
 
-# The pull request, e.g. "#42 review ✗". Checks are shown for open ones.
+# The pull request, e.g. "#42 review ✗ conflict". Checks and conflicts are
+# shown for open ones.
 %hidden PS_PR_LABEL="#{?#{!=:#{@pane-status_pr_state},open},#{@pane-status_pr_state},#{?#{==:#{@pane-status_pr_draft},1},draft,#{?#{==:#{@pane-status_pr_review},approved},approved,#{?#{==:#{@pane-status_pr_review},changes_requested},changes,review}}}}"
 %hidden PS_PR_CHECKS="#{?#{==:#{@pane-status_pr_state},open},#{?#{==:#{@pane-status_pr_checks},failure}, ✗,#{?#{==:#{@pane-status_pr_checks},pending}, …,#{?#{==:#{@pane-status_pr_checks},success}, ✓,}}},}"
-%hidden PS_PR="#{?#{@pane-status_pr_number},###{@pane-status_pr_number} $PS_PR_LABEL$PS_PR_CHECKS,}"
+%hidden PS_PR_CONFLICT="#{?#{&&:#{==:#{@pane-status_pr_state},open},#{==:#{@pane-status_pr_mergeable},conflicting}}, conflict,}"
+%hidden PS_PR="#{?#{@pane-status_pr_number},###{@pane-status_pr_number} $PS_PR_LABEL$PS_PR_CHECKS$PS_PR_CONFLICT,}"
 
 # Window list: the window's state, then its active pane's pull request.
 set -g window-status-format "#I #W#{?$PS_WINDOW, ($PS_WINDOW),}#{?$PS_PR, $PS_PR,}"

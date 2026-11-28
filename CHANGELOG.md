@@ -15,7 +15,9 @@ The plugin records state and no longer shows it.
   activities. Removed `@pane-status-agent-auto-seen` (now the auto-seen
   recipe).
 - Breaking: pull requests are recorded as separate fields (state, draft,
-  review, checks, url) instead of one label. Checks are GitHub's own summary.
+  review, checks, mergeable, url) instead of one label. Checks are GitHub's
+  own summary; mergeable is unset until GitHub has computed it, and keeps its
+  last value while GitHub recomputes it.
 - Breaking: removed `@pane-status-modules` and `@pane-status-gh-ttl`; added
   `@pane-status-gh-interval`.
 - Added `pane-status list` (JSON, schema 1), change notifications through

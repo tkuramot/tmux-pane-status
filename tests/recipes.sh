@@ -25,6 +25,11 @@ assert_eq "formats: window shows the most urgent state and the pull request" "1 
 assert_eq "formats: an unseen idle pane is done" " (done) " "$(render "$P7" pane-border-format)"
 "$PS" agent set error --pane "$P7"
 assert_eq "formats: error outranks working" "(error)" "$(render "$P3" window-status-format | grep -o '(error)')"
+t set-option -p -t "$P3" @pane-status_pr_mergeable conflicting
+assert_eq "formats: a conflict is shown" "#42 review ✗ conflict" "$(render "$P3" pane-border-format | grep -o '#42.*conflict')"
+t set-option -p -t "$P3" @pane-status_pr_state merged
+assert_eq "formats: not for a merged pull request" "" "$(render "$P3" pane-border-format | grep -o conflict)"
+t set-option -p -t "$P3" @pane-status_pr_state open \; set-option -pu -t "$P3" @pane-status_pr_mergeable
 
 if [ -n "$HAVE_JQ" ]; then
 	# --- next -------------------------------------------------------------------

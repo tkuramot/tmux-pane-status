@@ -87,6 +87,7 @@ record.
 | `@pane-status_pr_draft` | `1` for a draft, else `0`. |
 | `@pane-status_pr_review` | `approved`, `changes_requested`, `required` (a review is required and none decided it) or `none` (no review required). |
 | `@pane-status_pr_checks` | `success`, `failure`, `pending` or `none`: GitHub's own summary of the checks of the last commit. |
+| `@pane-status_pr_mergeable` | `mergeable` or `conflicting` (it conflicts with its base branch). Unset while GitHub has not computed it, and for merged and closed pull requests. While GitHub recomputes it after a push to the branch or its base, the last value is kept. |
 
 Activities:
 
@@ -121,7 +122,7 @@ set -g window-status-format '#{?#{==:#{@pane-status_agent_activity},waiting},#[b
 {"schema_version":1,"panes":[
 {"pane":"%3","session":"api","window_index":1,"window_name":"auth","pane_index":0,"title":"✳ Fix login","path":"/src/api",
  "agent":{"name":"claude-code","activity":"idle","since":1764200000,"seen":false},
- "pr":{"number":42,"url":"https://github.com/o/api/pull/42","state":"open","draft":false,"review":"required","checks":"pending"}}
+ "pr":{"number":42,"url":"https://github.com/o/api/pull/42","state":"open","draft":false,"review":"required","checks":"pending","mergeable":"mergeable"}}
 ]}
 ```
 

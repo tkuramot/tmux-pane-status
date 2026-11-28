@@ -14,8 +14,9 @@ OPT_PR_STATE="@pane-status_pr_state"
 OPT_PR_DRAFT="@pane-status_pr_draft"
 OPT_PR_REVIEW="@pane-status_pr_review"
 OPT_PR_CHECKS="@pane-status_pr_checks"
+OPT_PR_MERGEABLE="@pane-status_pr_mergeable"
 # In the order of the poller's records.
-OPT_PRS="$OPT_PR_NUMBER $OPT_PR_URL $OPT_PR_STATE $OPT_PR_DRAFT $OPT_PR_REVIEW $OPT_PR_CHECKS"
+OPT_PRS="$OPT_PR_NUMBER $OPT_PR_URL $OPT_PR_STATE $OPT_PR_DRAFT $OPT_PR_REVIEW $OPT_PR_CHECKS $OPT_PR_MERGEABLE"
 
 # Global, internal.
 OPT_POLLER_PID="@pane-status_poller_pid"
