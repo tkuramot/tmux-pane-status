@@ -105,8 +105,12 @@ eventually_eq "only the computed change notifies" "gh $pw" notified
 response "b0=$(pr 7 OPEN false '"CHANGES_REQUESTED"' '{"state":"SUCCESS"}' '"UNKNOWN"')" \
 	"b1=$(pr 70 OPEN true null null '"CONFLICTING"' me)" >"$WORK/prs/ra.json"
 cp "$WORK/prs/ra.json" "$WORK/prs/ra-other.json"
+: >"$WORK/notified"
 "$PS" pr refresh
-eventually_eq "the other fields change" success opt "$pa" pr_checks
+eventually_eq "a push notifies once" 1 line_count "$WORK/notified"
+assert_eq "for the panes whose checks changed" "$(printf '%s\n' "$pa" "$pe" | sort | xargs)" \
+	"$(cut -d ' ' -f 2- "$WORK/notified" | tr ' ' '\n' | sort | xargs)"
+assert_eq "the checks are recorded" success "$(opt "$pa" pr_checks)"
 assert_eq "and the last value stays" conflicting "$(opt "$pa" pr_mergeable)"
 
 : >"$WORK/notified"
