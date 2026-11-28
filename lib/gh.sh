@@ -33,6 +33,15 @@ gh_interval() {
 	printf '%s' "$value"
 }
 
+# read_split SEP NAME...: `IFS=SEP read -r NAME...`. Bash 3.2 forgets such an
+# assignment if a trap runs while read waits, as the poller's on a refresh,
+# and puts the whole line in the first NAME; a local IFS stays.
+read_split() {
+	local IFS="$1"
+	shift
+	read -r "$@"
+}
+
 # Prints "<repository>$US<branch>" for the branch checked out in DIR. The
 # repository is git's common directory, shared by all its worktrees.
 repo_branch() {
@@ -112,7 +121,7 @@ read_panes() {
 	local format="" opt pane dead old path line seen=" " n=0
 	for opt in $OPT_PRS; do format="$format${format:+$'\t'}#{$opt}"; done
 	PANES=() DIRS=() REPOS=() BRANCHES=() OLD=() NEW=()
-	while IFS="$US" read -r pane dead old path; do
+	while read_split "$US" pane dead old path; do
 		# Linked windows list a pane more than once; a path with a newline
 		# continues on a line of its own, which is skipped.
 		case "$seen" in *" $pane "*) continue ;; esac
@@ -138,7 +147,7 @@ lookup_repo() {
 		done
 		branches[k]="${BRANCHES[i]}"
 	done
-	while IFS=$'\t' read -r k rest; do
+	while read_split $'\t' k rest; do
 		for ((i = $1; i < ${#PANES[@]}; i++)); do
 			if [ "${REPOS[i]}" = "$repo" ] && [ "${BRANCHES[i]}" = "${branches[k]}" ]; then
 				NEW[i]="$rest"

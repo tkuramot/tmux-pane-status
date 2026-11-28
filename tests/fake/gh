@@ -5,6 +5,7 @@
 #                             GraphQL response, through FILTER
 # Each api call logs "<repo> <branches>" to gh.log, and its repository to
 # gh.hosts if sent with --hostname ghe.test.
+# With $FAKE_GH_DIR/delay, api calls wait that many seconds before answering.
 
 repo="$(basename "$PWD")"
 if [ "$1" = auth ]; then
@@ -17,6 +18,7 @@ for arg; do
 	case "$arg" in b[0-9]*=*) branches=$((branches + 1)) ;; esac
 done
 echo "$repo $branches" >>"$FAKE_GH_DIR/gh.log"
+if [ -r "$FAKE_GH_DIR/delay" ]; then sleep "$(cat "$FAKE_GH_DIR/delay")"; fi
 while [ "$#" -gt 0 ] && [ "$1" != --jq ]; do shift; done
 response="$FAKE_GH_DIR/prs/$repo.json"
 [ -r "$response" ] || { echo "GraphQL: Could not resolve to a Repository" >&2; exit 1; }
