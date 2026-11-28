@@ -22,3 +22,6 @@ The plugin records state and no longer shows it.
   `on-change.d`, `pane-status pr refresh` and `pane-status version`.
 - Pull requests are looked up by a background poller, one request per
   repository, and no longer depend on a status line being shown.
+- Added `@pane-status_pr_mergeable` (`mergeable` or `conflicting`, `mergeable`
+  in `list`): unset until GitHub has computed it and for merged and closed
+  pull requests, and kept while GitHub recomputes it.

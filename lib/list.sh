@@ -45,7 +45,7 @@ to_bool() {
 print_list() {
 	local sep="" listed=" " agent pr opt format="#{pane_id}"
 	local pane session window_index window_name pane_index title path
-	local name activity since seen_flag number url state draft review checks
+	local name activity since seen_flag number url state draft review checks mergeable
 	# The path is last: one with a newline continues on a line of its own,
 	# which is skipped.
 	for opt in session_name window_index window_name pane_index "$TITLE" \
@@ -55,7 +55,7 @@ print_list() {
 
 	printf '{"schema_version":%d,"panes":[' "$SCHEMA_VERSION"
 	while IFS="$US" read -r pane session window_index window_name pane_index title \
-		name activity since seen_flag number url state draft review checks path; do
+		name activity since seen_flag number url state draft review checks mergeable path; do
 		case "$listed" in *" $pane "*) continue ;; esac
 		case "$pane" in %*) ;; *) continue ;; esac
 		listed="$listed$pane "
@@ -76,7 +76,8 @@ print_list() {
 			to_bool draft
 			to_string review
 			to_string checks
-			pr="{\"number\":$number,\"url\":$url,\"state\":$state,\"draft\":$draft,\"review\":$review,\"checks\":$checks}"
+			to_string mergeable
+			pr="{\"number\":$number,\"url\":$url,\"state\":$state,\"draft\":$draft,\"review\":$review,\"checks\":$checks,\"mergeable\":$mergeable}"
 		fi
 		to_string pane
 		to_string session
