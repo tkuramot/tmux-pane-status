@@ -87,6 +87,23 @@ eventually_eq "a refresh looks up again" 2 line_count "$WORK/gh.log"
 sleep 0.3
 assert_eq "unchanged pull requests notify nothing" "" "$(notified)"
 
+# A refresh while a lookup waits for gh, as refresh-on-idle may send one. The
+# fake reads the response after the delay, so a change made once the second
+# poll has asked is what that poll records, and its notification ends it.
+echo 0.5 >"$WORK/delay"
+: >"$WORK/notified"
+rm -f "$WORK/gh.log"
+"$PS" pr refresh
+eventually_eq "a slow lookup started" 1 line_count "$WORK/gh.log"
+"$PS" pr refresh
+eventually_eq "a refresh during a lookup looks up again" 3 line_count "$WORK/gh.log"
+sed 's/CHANGES_REQUESTED/APPROVED/' "$WORK/prs/ra.json" >"$WORK/prs/ra.json.new"
+mv "$WORK/prs/ra.json.new" "$WORK/prs/ra.json"
+eventually_eq "the second poll ends" 1 line_count "$WORK/notified"
+rm "$WORK/delay"
+assert_eq "the poller survives it" 1 "$(pollers)"
+assert_eq "and records what it read" "7 open 0 approved failure" "$(record "$pa")"
+
 git -C "$WORK/rc" checkout -q feature
 rm "$WORK/prs/rb.json"
 "$PS" pr refresh
